@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLedgerEntries, type LedgerEntry } from '../hooks/useLedgerEntries'
+import BillPreviewModal from '../components/BillPreviewModal'
 
 const fmt = (paise: number, decimals = true) =>
   (paise / 100).toLocaleString('en-IN', {
@@ -15,31 +16,50 @@ export interface LedgerPageProps {
   title: string
   coordinator?: string
   budgetPaise: number
+  summaryStats?: {
+    budgetPaise: number
+    spentPaise: number
+    balancePaise: number
+  }
   entries?: LedgerEntry[]
+  isLoading?: boolean
+  error?: string | null
+  onRetry?: () => void
   onOpenUpload?: () => void
 }
 
 export default function LedgerPage({
   title,
-  coordinator = 'Prof. Sandhya Aghav',
+  coordinator = 'Mrs.Sanap S.S',
   budgetPaise,
+  summaryStats,
   entries: propEntries,
+  isLoading = false,
+  error = null,
+  onRetry,
   onOpenUpload,
 }: LedgerPageProps) {
   const { data } = useLedgerEntries(title)
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
   const [newestFirst, setNewestFirst] = useState(true)
+  const [selectedBill, setSelectedBill] = useState<LedgerEntry | null>(null)
 
   useEffect(() => {
     setQ('')
     setFilter('all')
     setNewestFirst(true)
+    setSelectedBill(null)
   }, [title])
 
   const entries: LedgerEntry[] = propEntries ?? data ?? []
   const signed = (e: LedgerEntry) => e.hodSigned && e.principalSigned
-  const spent = entries.reduce((s, e) => s + e.amountPaise, 0)
+  const entriesSpent = entries.reduce((s, e) => s + e.amountPaise, 0)
+  const displayBudget = summaryStats ? summaryStats.budgetPaise : budgetPaise
+  const displaySpent = summaryStats ? summaryStats.spentPaise : entriesSpent
+  const displayBalance = summaryStats
+    ? summaryStats.balancePaise
+    : displayBudget - displaySpent
   const signedCount = entries.filter(signed).length
 
   const rows = useMemo(() => {
@@ -60,8 +80,8 @@ export default function LedgerPage({
       type="button"
       onClick={() => setFilter(key)}
       className={`rounded-full px-3.5 py-[9px] text-[13px] font-semibold cursor-pointer ${filter === key
-          ? 'bg-[#E3F1EC] text-[#0F6B57]'
-          : 'border border-[#E3E0D8] text-[#6B746F]'
+        ? 'bg-[#E3F1EC] text-[#0F6B57]'
+        : 'border border-[#E3E0D8] text-[#6B746F]'
         }`}
     >
       {label}
@@ -78,9 +98,9 @@ export default function LedgerPage({
   )
 
   const stats: [string, string][] = [
-    ['Budget', `₹${fmt(budgetPaise)}`],
-    ['Spent', `₹${fmt(spent)}`],
-    ['Balance', `₹${fmt(budgetPaise - spent)}`],
+    ['Budget', `₹${fmt(displayBudget)}`],
+    ['Spent', `₹${fmt(displaySpent)}`],
+    ['Balance', `₹${fmt(displayBalance)}`],
     ['Entries', String(entries.length)],
   ]
 
@@ -140,9 +160,24 @@ export default function LedgerPage({
         </button>
       </div>
 
+      {error && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#F3D2AE] bg-[#FBEBD7] px-4 py-3 text-xs font-medium text-[#C9731A]">
+          <span>{error}</span>
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="rounded-lg bg-white px-3 py-1.5 font-semibold text-[#17211D] border border-[#E3E0D8] cursor-pointer"
+            >
+              Retry
+            </button>
+          )}
+        </div>
+      )}
+
       <div className="overflow-hidden rounded-2xl border border-[#E3E0D8] bg-white">
         <div className="overflow-x-auto">
-          <div className="min-w-[1020px]">
+          <div className="min-w-[1140px]">
             <div className="flex h-11 items-center bg-[#F1F0EB] px-4 text-xs font-semibold text-[#6B746F]">
               <span className="w-10">#</span>
               <span className="w-24">Date</span>
@@ -152,8 +187,13 @@ export default function LedgerPage({
               <span className="w-[78px]">Qty / rate</span>
               <span className="w-[108px] text-right">Amount (₹)</span>
               <span className="w-40 pl-6">Approvals</span>
+              <span className="w-28 pl-4 text-center">Bill/Invoice</span>
             </div>
-            {rows.length === 0 ? (
+            {isLoading && entries.length === 0 ? (
+              <div className="flex h-20 items-center justify-center border-b border-[#EEEDE7] px-4 text-[13px] text-[#6B746F]">
+                Loading entries from Google Sheets…
+              </div>
+            ) : rows.length === 0 ? (
               <div className="flex h-20 items-center justify-center border-b border-[#EEEDE7] px-4 text-[13px] text-[#6B746F]">
                 {entries.length === 0
                   ? 'No bill entries recorded yet.'
@@ -178,6 +218,34 @@ export default function LedgerPage({
                     {badge(e.hodSigned, 'HOD')}
                     {badge(e.principalSigned, 'Principal')}
                   </span>
+                  <span className="flex w-28 justify-center pl-4">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedBill(e)}
+                      title="View bill / invoice"
+                      aria-label={`View bill or invoice for ${e.partyName}`}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#E3E0D8] bg-[#FAF9F6] hover:bg-[#E3F1EC] hover:border-[#0F6B57]/30 px-2.5 py-1.5 text-[12px] font-medium text-[#0F6B57] transition-colors cursor-pointer"
+                    >
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        width="15"
+                        height="15"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        aria-hidden="true"
+                      >
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                        <polyline points="14 2 14 8 20 8" />
+                        <line x1="16" y1="13" x2="8" y2="13" />
+                        <line x1="16" y1="17" x2="8" y2="17" />
+                      </svg>
+                      <span>View</span>
+                    </button>
+                  </span>
                 </div>
               ))
             )}
@@ -190,6 +258,11 @@ export default function LedgerPage({
           </div>
         </div>
       </div>
+
+      <BillPreviewModal
+        entry={selectedBill}
+        onClose={() => setSelectedBill(null)}
+      />
     </>
   )
 }

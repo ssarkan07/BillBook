@@ -7,13 +7,13 @@ const SUBTITLE_CLASSES = {
   light: 'text-[#BFE3D8]',
 }
 
-export default function KpiGrid({ onNavigate }) {
+export default function KpiGrid({ cards = KPI_CARDS, onNavigate }) {
   return (
     <section
       className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"
       aria-label="Key budget metrics"
     >
-      {KPI_CARDS.map((card) => {
+      {cards.map((card) => {
         const isFeatured = card.variant === 'featured'
         const isClickable = card.id === 'sanctioned' || card.id === 'balance'
         const Tag = isClickable && onNavigate ? 'button' : 'div'

@@ -56,6 +56,8 @@ export default function UploadBillModal({
   const [signPrincipal, setSignPrincipal] = useState('')
   const [remark, setRemark] = useState('')
   const [attachmentName, setAttachmentName] = useState('')
+  const [attachmentFile, setAttachmentFile] = useState(null)
+  const [isSubmitting, setIsSubmitting] = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -93,17 +95,25 @@ export default function UploadBillModal({
 
   const handleFileChange = (e) => {
     const file = e.target.files?.[0]
-    if (file) setAttachmentName(file.name)
+    if (file) {
+      setAttachmentName(file.name)
+      setAttachmentFile(file)
+    }
   }
 
   const handleDrop = (e) => {
     e.preventDefault()
     const file = e.dataTransfer.files?.[0]
-    if (file) setAttachmentName(file.name)
+    if (file) {
+      setAttachmentName(file.name)
+      setAttachmentFile(file)
+    }
   }
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault()
+    if (isSubmitting) return
+
     if (!partyName.trim() || !particulars.trim() || !billNo.trim()) {
       setError('Please fill in all required entry and bill fields.')
       return
@@ -113,43 +123,66 @@ export default function UploadBillModal({
       return
     }
 
-    const parts = entryDate.split('.')
-    const isoDate =
-      parts.length === 3 ? `${parts[2]}-${parts[1]}-${parts[0]}` : '2026-12-01'
-
-    onSubmit({
-      budgetHead,
-      entry: {
-        id: `entry-${Date.now()}`,
-        entryDate: isoDate,
-        partyName: partyName.trim(),
-        particulars: particulars.trim(),
-        billNo: billDate.trim()
-          ? `${billNo.trim()}/${billDate.trim()}`
-          : billNo.trim(),
-        qtyRate:
-          quantity && rate ? `${quantity} / ${rate}` : quantity || '',
-        amountPaise: Math.round(parsedTotal * 100),
-        hodSigned: Boolean(signHod.trim()),
-        principalSigned: Boolean(signPrincipal.trim()),
-      },
-    })
-
-    setPartyName('')
-    setParticulars('')
-    setBillNo('')
-    setBillDate('')
-    setQuantity('1')
-    setRate('')
-    setTotalAmount('')
-    setSignOperator('')
-    setSignCoordinator('')
-    setSignHod('')
-    setSignPrincipal('')
-    setRemark('')
-    setAttachmentName('')
     setError('')
-    onClose()
+    setIsSubmitting(true)
+
+    const formattedBillNo = billDate.trim()
+      ? `${billNo.trim()} / ${billDate.trim()}`
+      : billNo.trim()
+    const formattedQtyRate =
+      quantity && rate ? `${quantity} / ${rate}` : quantity || ''
+    const safeVendor = partyName.trim().replace(/[^a-zA-Z0-9_-]+/g, '_')
+    const uploadFileName = attachmentFile
+      ? `${entryDate.trim()}_${safeVendor}_${attachmentFile.name}`
+      : undefined
+
+    try {
+      await onSubmit({
+        budgetHead,
+        entry: {
+          'DATE OF ENTRY': entryDate.trim(),
+          'PARTY NAME': partyName.trim(),
+          PARTICULAR: particulars.trim(),
+          'BILL NO./DATE': formattedBillNo,
+          'QTY./RATE': formattedQtyRate,
+          'OPENING BALANCE': Number(openingBalance.toFixed(2)),
+          'TOTAL AMOUNT RS.': Number(parsedTotal.toFixed(2)),
+          'SIGN. OF BILL OPERARTOR': signOperator.trim(),
+          'SIGN OF DEPT. BUDGET CO-ORDI.': signCoordinator.trim(),
+          'SIGN OF HOD': signHod.trim(),
+          'SIGN OF PRINCIPAL': signPrincipal.trim(),
+          'CLOSING BALANCE': Number(closingBalance.toFixed(2)),
+          REMARK: remark.trim(),
+        },
+        file: attachmentFile,
+        fileName: uploadFileName,
+      })
+
+      setPartyName('')
+      setParticulars('')
+      setBillNo('')
+      setBillDate('')
+      setQuantity('1')
+      setRate('')
+      setTotalAmount('')
+      setSignOperator('')
+      setSignCoordinator('')
+      setSignHod('')
+      setSignPrincipal('')
+      setRemark('')
+      setAttachmentName('')
+      setAttachmentFile(null)
+      setError('')
+      onClose()
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Failed to save entry to Google Sheets.',
+      )
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -469,15 +502,17 @@ export default function UploadBillModal({
           <button
             type="button"
             onClick={onClose}
-            className="px-5 py-3 bg-white hover:bg-[#F4F3EF] rounded-xl border border-[#D5D1C7] text-[#17211D] text-sm font-semibold transition-colors cursor-pointer"
+            disabled={isSubmitting}
+            className="px-5 py-3 bg-white hover:bg-[#F4F3EF] rounded-xl border border-[#D5D1C7] text-[#17211D] text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
           >
             Cancel
           </button>
           <button
             type="submit"
-            className="px-5 py-3 bg-[#0F6B57] hover:bg-[#0c5948] rounded-xl text-white text-sm font-semibold transition-colors cursor-pointer"
+            disabled={isSubmitting}
+            className="px-5 py-3 bg-[#0F6B57] hover:bg-[#0c5948] rounded-xl text-white text-sm font-semibold transition-colors cursor-pointer disabled:opacity-60"
           >
-            Submit entry
+            {isSubmitting ? 'Submitting…' : 'Submit entry'}
           </button>
         </div>
       </form>

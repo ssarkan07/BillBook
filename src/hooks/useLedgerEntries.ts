@@ -10,6 +10,8 @@ export interface LedgerEntry {
   amountPaise: number
   hodSigned: boolean
   principalSigned: boolean
+  attachmentUrl?: string
+  attachmentName?: string
   createdAt?: string
 }
 

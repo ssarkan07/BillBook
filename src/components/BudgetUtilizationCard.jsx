@@ -1,7 +1,10 @@
 import { BUDGET_UTILIZATION } from '../data/dashboardData'
 
-export default function BudgetUtilizationCard({ onNavigate }) {
-  const { percent, description, spent, remaining } = BUDGET_UTILIZATION
+export default function BudgetUtilizationCard({
+  utilization = BUDGET_UTILIZATION,
+  onNavigate,
+}) {
+  const { percent, description, spent, remaining } = utilization
 
   return (
     <div

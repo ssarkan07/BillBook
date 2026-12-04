@@ -1,8 +1,5 @@
-import {
-  AVAILABLE_BUDGET_KPI,
-  BUDGET_HEADS,
-  UTILIZATION_RANKED,
-} from '../data/availableBudgetData'
+import { useMemo } from 'react'
+import { BUDGET_HEADS } from '../data/availableBudgetData'
 
 const SUBTITLE_CLASSES = {
   neutral: 'text-[#6B746F]',
@@ -14,19 +11,115 @@ const SUBTITLE_CLASSES = {
 const fmtRupee = (n) =>
   n.toLocaleString('en-IN', { maximumFractionDigits: 0 })
 
+const fmtRupeeDecimals = (n) =>
+  n.toLocaleString('en-IN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })
+
 const fmtAmount = (n) =>
   n.toLocaleString('en-US', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })
 
-const MAX_SANCTION = Math.max(...BUDGET_HEADS.map((h) => h.sanction))
 const MAX_BAR_PX = 188
 
-export default function AvailableBudget({ onOpenUpload }) {
-  const totalSanction = BUDGET_HEADS.reduce((s, h) => s + h.sanction, 0)
-  const totalExpenses = BUDGET_HEADS.reduce((s, h) => s + h.expenses, 0)
-  const totalAvailable = BUDGET_HEADS.reduce((s, h) => s + h.available, 0)
+export default function AvailableBudget({
+  budgetData,
+  isLoading = false,
+  error = null,
+  onRetry,
+  onOpenUpload,
+}) {
+  const heads = budgetData?.heads?.length ? budgetData.heads : BUDGET_HEADS
+
+  const {
+    totalSanction,
+    totalExpenses,
+    totalAvailable,
+    utilizationPct,
+    availablePct,
+    highestHead,
+    zeroExpenseHeads,
+    zeroExpenseTotal,
+    rankedHeads,
+    maxSanction,
+    kpiCards,
+  } = useMemo(() => {
+    const sanction =
+      budgetData?.totals?.sanction ??
+      heads.reduce((s, h) => s + h.sanction, 0)
+    const expenses =
+      budgetData?.totals?.expenses ??
+      heads.reduce((s, h) => s + h.expenses, 0)
+    const available =
+      budgetData?.totals?.available ??
+      heads.reduce((s, h) => s + h.available, 0)
+
+    const usedPct =
+      sanction > 0 ? ((expenses / sanction) * 100).toFixed(1) : '0.0'
+    const availPct = (100 - Number(usedPct)).toFixed(1)
+    const ranked = [...heads].sort(
+      (a, b) => b.utilizationPercent - a.utilizationPercent,
+    )
+    const top = ranked[0]
+    const zeroHeads = heads.filter((h) => h.expenses === 0)
+    const zeroTotal = zeroHeads.reduce((s, h) => s + h.available, 0)
+    const maxS = Math.max(...heads.map((h) => h.sanction), 1)
+
+    const cards = [
+      {
+        id: 'sanction',
+        label: 'Total budget sanction',
+        value: `₹${fmtRupeeDecimals(sanction)}`,
+        subtitle: `${heads.length} budget heads · FY 2026-27`,
+        variant: 'default',
+        subtitleTone: 'neutral',
+      },
+      {
+        id: 'expenses',
+        label: 'Expenses till date',
+        value: `₹${fmtRupeeDecimals(expenses)}`,
+        subtitle: `${usedPct}% of sanction used`,
+        variant: 'default',
+        subtitleTone: 'amber',
+      },
+      {
+        id: 'balance',
+        label: 'Available balance',
+        value: `₹${fmtRupeeDecimals(available)}`,
+        subtitle: `${availPct}% still available`,
+        variant: 'featured',
+        subtitleTone: 'light',
+      },
+      {
+        id: 'utilization',
+        label: 'Overall utilization',
+        value: `${usedPct}%`,
+        subtitle: top
+          ? `Highest: ${top.shortName} at ${top.utilizationPercent.toFixed(1)}%`
+          : '—',
+        secondarySubtitle: `${zeroHeads.length} heads have no expenses yet`,
+        variant: 'default',
+        subtitleTone: 'green',
+      },
+    ]
+
+    return {
+      totalSanction: sanction,
+      totalExpenses: expenses,
+      totalAvailable: available,
+      utilizationPct: usedPct,
+      availablePct: availPct,
+      highestHead: top,
+      zeroExpenseHeads: zeroHeads,
+      zeroExpenseTotal: zeroTotal,
+      rankedHeads: ranked,
+      maxSanction: maxS,
+      kpiCards: cards,
+    }
+  }, [budgetData, heads])
 
   return (
     <>
@@ -54,11 +147,32 @@ export default function AvailableBudget({ onOpenUpload }) {
         </div>
       </header>
 
+      {error && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#F3D2AE] bg-[#FBEBD7] px-4 py-3 text-xs font-medium text-[#C9731A]">
+          <span>{error}</span>
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="rounded-lg bg-white px-3 py-1.5 font-semibold text-[#17211D] border border-[#E3E0D8] cursor-pointer"
+            >
+              Retry
+            </button>
+          )}
+        </div>
+      )}
+
+      {isLoading && !budgetData && (
+        <div className="rounded-xl border border-[#E3E0D8] bg-white px-4 py-3 text-xs font-medium text-[#6B746F]">
+          Loading Available budget from Google Sheets…
+        </div>
+      )}
+
       <section
         className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"
         aria-label="Available budget summary"
       >
-        {AVAILABLE_BUDGET_KPI.map((card) => {
+        {kpiCards.map((card) => {
           const isFeatured = card.variant === 'featured'
           return (
             <div
@@ -106,12 +220,12 @@ export default function AvailableBudget({ onOpenUpload }) {
             Where the sanction is allocated
           </h2>
           <p className="text-[#6B746F] text-[12px]">
-            Share of the total ₹14,70,000 sanction by budget head
+            Share of the total ₹{fmtRupee(totalSanction)} sanction by budget head
           </p>
         </div>
 
         <div className="w-full h-7 flex gap-[2px] rounded-lg overflow-hidden bg-white">
-          {BUDGET_HEADS.map((head) => (
+          {heads.map((head) => (
             <div
               key={head.id}
               className="h-full transition-all"
@@ -125,7 +239,7 @@ export default function AvailableBudget({ onOpenUpload }) {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-x-4 gap-y-3">
-          {BUDGET_HEADS.map((head) => (
+          {heads.map((head) => (
             <div key={head.id} className="flex items-center gap-2.5">
               <span
                 className="size-2.5 rounded-full shrink-0"
@@ -174,22 +288,22 @@ export default function AvailableBudget({ onOpenUpload }) {
           <div className="w-full overflow-x-auto">
             <div className="min-w-[600px]">
               <div className="h-[215px] border-b border-[#E3E0D8] grid grid-cols-9 gap-2 items-end px-1">
-                {BUDGET_HEADS.map((head) => {
+                {heads.map((head) => {
                   const sanctionH = Math.max(
-                    Math.round((head.sanction / MAX_SANCTION) * MAX_BAR_PX),
+                    Math.round((head.sanction / maxSanction) * MAX_BAR_PX),
                     6,
                   )
                   const expenseH =
                     head.expenses > 0
                       ? Math.max(
                           Math.round(
-                            (head.expenses / MAX_SANCTION) * MAX_BAR_PX,
+                            (head.expenses / maxSanction) * MAX_BAR_PX,
                           ),
                           3,
                         )
                       : 0
                   const availH = Math.max(
-                    Math.round((head.available / MAX_SANCTION) * MAX_BAR_PX),
+                    Math.round((head.available / maxSanction) * MAX_BAR_PX),
                     6,
                   )
 
@@ -218,7 +332,7 @@ export default function AvailableBudget({ onOpenUpload }) {
                 })}
               </div>
               <div className="grid grid-cols-9 gap-2 pt-2.5 px-1">
-                {BUDGET_HEADS.map((head) => (
+                {heads.map((head) => (
                   <span
                     key={head.id}
                     className="text-center text-[#6B746F] text-[11px] font-medium leading-tight"
@@ -242,13 +356,10 @@ export default function AvailableBudget({ onOpenUpload }) {
           </div>
 
           <div className="flex flex-col gap-0.5">
-            {UTILIZATION_RANKED.map((head) => {
+            {rankedHeads.map((head) => {
               const isZero = head.utilizationPercent === 0
               return (
-                <div
-                  key={head.id}
-                  className="h-7 flex items-center gap-3"
-                >
+                <div key={head.id} className="h-7 flex items-center gap-3">
                   <span className="w-28 text-[#17211D] text-[12px] font-medium truncate">
                     {head.shortName}
                   </span>
@@ -279,8 +390,9 @@ export default function AvailableBudget({ onOpenUpload }) {
               No expenses yet
             </span>
             <span className="text-[#6B746F] text-[12px] leading-4">
-              Computer Lab, Maintenance, Industrial Visit · ₹2,30,000 fully
-              available
+              {zeroExpenseHeads.length > 0
+                ? `${zeroExpenseHeads.map((h) => h.shortName).join(', ')} · ₹${fmtRupee(zeroExpenseTotal)} fully available`
+                : 'All budget heads have recorded expenses'}
             </span>
           </div>
         </div>
@@ -300,7 +412,7 @@ export default function AvailableBudget({ onOpenUpload }) {
               </tr>
             </thead>
             <tbody>
-              {BUDGET_HEADS.map((head) => (
+              {heads.map((head) => (
                 <tr
                   key={head.id}
                   className="h-14 border-t border-[#EEEDE7] text-[12px] text-[#17211D]"

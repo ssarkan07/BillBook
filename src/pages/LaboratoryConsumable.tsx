@@ -11,7 +11,7 @@ export default function LaboratoryConsumable({
   return (
     <LedgerPage
       title="Laboratory Consumable"
-      coordinator="Prof. Sandhya Aghav"
+      coordinator="Mrs.Sanap S.S"
       budgetPaise={15000000}
       entries={entries}
       onOpenUpload={onOpenUpload}

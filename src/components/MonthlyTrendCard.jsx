@@ -2,8 +2,8 @@ import { MONTHLY_SPENDING } from '../data/dashboardData'
 
 const MAX_BAR_HEIGHT_PX = 120
 
-export default function MonthlyTrendCard() {
-  const maxAmount = Math.max(...MONTHLY_SPENDING.map((d) => d.amount), 1)
+export default function MonthlyTrendCard({ data = MONTHLY_SPENDING }) {
+  const maxAmount = Math.max(...data.map((d) => d.amount), 1)
 
   return (
     <div className="flex-1 min-w-0 p-6 bg-white rounded-[16px] border border-[#E3E0D8] flex flex-col justify-between gap-4">
@@ -18,7 +18,7 @@ export default function MonthlyTrendCard() {
 
       <div className="w-full overflow-x-auto">
         <div className="min-w-[540px] h-[190px] grid grid-cols-12 gap-2 items-end pt-6">
-          {MONTHLY_SPENDING.map((entry) => {
+          {data.map((entry) => {
             const hasSpend = entry.amount > 0
             const barHeight = hasSpend
               ? Math.max(
