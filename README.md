@@ -2,7 +2,6 @@
 
 A department budget and bill management web application built with **React**, **Vite**, and **Tailwind CSS**, backed by **Google Sheets** and **Google Drive** via **Google Apps Script**.
 
-- **Live Demo:** https://billbook-aids.netlify.app
 
 ---
 
