@@ -34,12 +34,20 @@ const fmtBalance = (rupees) =>
     maximumFractionDigits: 2,
   })
 
+const formatIsoToDmy = (isoDate) => {
+  if (!isoDate) return ''
+  const parts = isoDate.split('-')
+  if (parts.length !== 3) return isoDate
+  return `${parts[2]}.${parts[1]}.${parts[0]}`
+}
+
 export default function UploadBillModal({
   isOpen,
   onClose,
   onSubmit,
   defaultBudgetHead = 'Laboratory Consumable',
   headBalances,
+  ledgerByHead,
 }) {
   const [budgetHead, setBudgetHead] = useState(defaultBudgetHead)
   const [entryDate, setEntryDate] = useState('01.12.2026')
@@ -47,7 +55,7 @@ export default function UploadBillModal({
   const [particulars, setParticulars] = useState('')
   const [billNo, setBillNo] = useState('')
   const [billDate, setBillDate] = useState('')
-  const [quantity, setQuantity] = useState('1')
+  const [quantity, setQuantity] = useState('')
   const [rate, setRate] = useState('')
   const [totalAmount, setTotalAmount] = useState('')
   const [signOperator, setSignOperator] = useState('')
@@ -58,16 +66,25 @@ export default function UploadBillModal({
   const [attachmentName, setAttachmentName] = useState('')
   const [attachmentFile, setAttachmentFile] = useState(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const [error, setError] = useState('')
+  const [errorDialogMessages, setErrorDialogMessages] = useState([])
+
+  const applyPreviousSignatures = (head) => {
+    const entries = ledgerByHead?.[head] ?? []
+    const prevRow = entries.length > 0 ? entries[entries.length - 1] : null
+    setSignOperator(prevRow?.signOperator || '')
+    setSignCoordinator(prevRow?.signCoordinator || '')
+    setSignHod(prevRow?.signHod || '')
+    setSignPrincipal(prevRow?.signPrincipal || '')
+  }
 
   useEffect(() => {
     if (isOpen) {
-      setBudgetHead(
-        BUDGET_HEAD_OPTIONS.includes(defaultBudgetHead)
-          ? defaultBudgetHead
-          : 'Laboratory Consumable',
-      )
-      setError('')
+      const initialHead = BUDGET_HEAD_OPTIONS.includes(defaultBudgetHead)
+        ? defaultBudgetHead
+        : 'Laboratory Consumable'
+      setBudgetHead(initialHead)
+      applyPreviousSignatures(initialHead)
+      setErrorDialogMessages([])
       const prevOverflow = document.body.style.overflow
       document.body.style.overflow = 'hidden'
       return () => {
@@ -82,6 +99,11 @@ export default function UploadBillModal({
     headBalances?.[budgetHead] ?? HEAD_OPENING_BALANCES[budgetHead] ?? 137618
   const parsedTotal = parseFloat(totalAmount) || 0
   const closingBalance = openingBalance - parsedTotal
+
+  const handleBudgetHeadChange = (nextHead) => {
+    setBudgetHead(nextHead)
+    applyPreviousSignatures(nextHead)
+  }
 
   const handleQtyOrRateChange = (nextQty, nextRate) => {
     setQuantity(nextQty)
@@ -114,23 +136,32 @@ export default function UploadBillModal({
     e.preventDefault()
     if (isSubmitting) return
 
-    if (!partyName.trim() || !particulars.trim() || !billNo.trim()) {
-      setError('Please fill in all required entry and bill fields.')
-      return
+    const missing = []
+    if (!budgetHead.trim()) missing.push('Budget head is required.')
+    if (!entryDate.trim()) missing.push('Date of entry is required.')
+    if (!partyName.trim()) missing.push('Party name / vendor is required.')
+    if (!particulars.trim()) {
+      missing.push('Particulars / item description is required.')
     }
     if (parsedTotal <= 0) {
-      setError('Total amount must be a positive number.')
+      missing.push('Total amount (₹) must be a positive number.')
+    }
+
+    if (missing.length > 0) {
+      setErrorDialogMessages(missing)
       return
     }
 
-    setError('')
+    setErrorDialogMessages([])
     setIsSubmitting(true)
 
-    const formattedBillNo = billDate.trim()
-      ? `${billNo.trim()} / ${billDate.trim()}`
-      : billNo.trim()
+    const formattedBillDate = formatIsoToDmy(billDate)
+    const formattedBillNo =
+      billNo.trim() && formattedBillDate
+        ? `${billNo.trim()} / ${formattedBillDate}`
+        : billNo.trim() || formattedBillDate
     const formattedQtyRate =
-      quantity && rate ? `${quantity} / ${rate}` : quantity || ''
+      quantity && rate ? `${quantity} / ${rate}` : quantity || rate || ''
     const safeVendor = partyName.trim().replace(/[^a-zA-Z0-9_-]+/g, '_')
     const uploadFileName = attachmentFile
       ? `${entryDate.trim()}_${safeVendor}_${attachmentFile.name}`
@@ -162,24 +193,20 @@ export default function UploadBillModal({
       setParticulars('')
       setBillNo('')
       setBillDate('')
-      setQuantity('1')
+      setQuantity('')
       setRate('')
       setTotalAmount('')
-      setSignOperator('')
-      setSignCoordinator('')
-      setSignHod('')
-      setSignPrincipal('')
       setRemark('')
       setAttachmentName('')
       setAttachmentFile(null)
-      setError('')
+      setErrorDialogMessages([])
       onClose()
     } catch (err) {
-      setError(
+      setErrorDialogMessages([
         err instanceof Error
           ? err.message
           : 'Failed to save entry to Google Sheets.',
-      )
+      ])
     } finally {
       setIsSubmitting(false)
     }
@@ -195,6 +222,7 @@ export default function UploadBillModal({
     >
       <form
         onSubmit={handleSubmit}
+        noValidate
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-[720px] p-7 bg-white rounded-[20px] shadow-[0px_24px_64px_0px_rgba(0,0,0,0.25)] flex flex-col gap-4"
       >
@@ -220,12 +248,6 @@ export default function UploadBillModal({
           </button>
         </div>
 
-        {error && (
-          <div className="px-3.5 py-2.5 rounded-[10px] bg-[#FBEBD7] text-[#C9731A] text-xs font-semibold">
-            {error}
-          </div>
-        )}
-
         <div className="text-[#0F6B57] text-xs font-semibold uppercase tracking-wide">
           Entry details
         </div>
@@ -237,7 +259,7 @@ export default function UploadBillModal({
             </span>
             <select
               value={budgetHead}
-              onChange={(e) => setBudgetHead(e.target.value)}
+              onChange={(e) => handleBudgetHeadChange(e.target.value)}
               className="h-11 px-3.5 bg-white rounded-[10px] border border-[#D5D1C7] text-[#17211D] text-sm outline-none focus:border-[#0F6B57]"
             >
               {BUDGET_HEAD_OPTIONS.map((head) => (
@@ -294,7 +316,7 @@ export default function UploadBillModal({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <label className="flex flex-col gap-1.5">
             <span className="text-[#17211D] text-xs font-semibold">
-              Bill no. *
+              Bill no.
             </span>
             <input
               type="text"
@@ -307,14 +329,13 @@ export default function UploadBillModal({
 
           <label className="flex flex-col gap-1.5">
             <span className="text-[#17211D] text-xs font-semibold">
-              Bill date *
+              Bill date
             </span>
             <input
-              type="text"
+              type="date"
               value={billDate}
               onChange={(e) => setBillDate(e.target.value)}
-              placeholder="dd.mm.yyyy"
-              className="h-11 px-3.5 bg-white rounded-[10px] border border-[#D5D1C7] text-[#17211D] text-sm outline-none placeholder:text-[#9AA29D] focus:border-[#0F6B57]"
+              className="h-11 px-3.5 bg-white rounded-[10px] border border-[#D5D1C7] text-[#17211D] text-sm outline-none focus:border-[#0F6B57]"
             />
           </label>
         </div>
@@ -322,7 +343,7 @@ export default function UploadBillModal({
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <label className="flex flex-col gap-1.5">
             <span className="text-[#17211D] text-xs font-semibold">
-              Quantity *
+              Quantity
             </span>
             <input
               type="number"
@@ -337,7 +358,7 @@ export default function UploadBillModal({
 
           <label className="flex flex-col gap-1.5">
             <span className="text-[#17211D] text-xs font-semibold">
-              Rate (₹) *
+              Rate (₹)
             </span>
             <input
               type="number"
@@ -393,9 +414,9 @@ export default function UploadBillModal({
         </div>
 
         <p className="text-[#6B746F] text-xs leading-4">
-          Total amount must be a positive number. Check that quantity × rate
-          matches before submitting. Opening balance is the head&apos;s current
-          balance, and closing balance = opening balance − total amount.
+          Total amount must be a positive number. Opening balance is the
+          head&apos;s current balance, and closing balance = opening balance −
+          total amount.
         </p>
 
         <div className="text-[#0F6B57] text-xs font-semibold uppercase tracking-wide">
@@ -516,6 +537,52 @@ export default function UploadBillModal({
           </button>
         </div>
       </form>
+
+      {errorDialogMessages.length > 0 && (
+        <div
+          className="fixed inset-0 z-[60] bg-neutral-950/50 flex items-center justify-center p-4"
+          onClick={(e) => {
+            e.stopPropagation()
+            setErrorDialogMessages([])
+          }}
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="upload-error-title"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[400px] bg-white rounded-2xl border border-[#E3E0D8] p-6 shadow-[0px_24px_64px_0px_rgba(0,0,0,0.25)] flex flex-col gap-4"
+          >
+            <div className="flex items-center gap-3">
+              <div className="size-9 rounded-xl bg-[#FBEBD7] text-[#C9731A] flex items-center justify-center text-base font-bold shrink-0">
+                !
+              </div>
+              <h3
+                id="upload-error-title"
+                className="text-[#17211D] text-base font-bold"
+              >
+                Please complete required fields
+              </h3>
+            </div>
+
+            <ul className="flex flex-col gap-1.5 text-sm text-[#6B746F] list-disc pl-5">
+              {errorDialogMessages.map((msg) => (
+                <li key={msg}>{msg}</li>
+              ))}
+            </ul>
+
+            <div className="flex justify-end pt-1">
+              <button
+                type="button"
+                onClick={() => setErrorDialogMessages([])}
+                className="px-5 py-2.5 bg-[#0F6B57] hover:bg-[#0c5948] rounded-xl text-white text-sm font-semibold transition-colors cursor-pointer"
+              >
+                Okay
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

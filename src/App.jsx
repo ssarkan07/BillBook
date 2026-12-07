@@ -38,6 +38,7 @@ export default function App() {
   const [advanceLoaded, setAdvanceLoaded] = useState(false)
   const [advanceLoading, setAdvanceLoading] = useState(false)
   const [advanceError, setAdvanceError] = useState(null)
+  const [successMessage, setSuccessMessage] = useState('')
 
   const loadAllInitial = useCallback(async () => {
     setSummaryLoading(true)
@@ -214,11 +215,14 @@ export default function App() {
       loadSummary(),
       loadAvailableBudget(),
     ])
+
+    setSuccessMessage(`Bill entry added to ${budgetHead} successfully.`)
   }
 
   const handleAddAdvance = async (entry) => {
     await appendAdvanceEntry(entry)
     await loadAdvance()
+    setSuccessMessage('Advance entry added successfully.')
   }
 
   const activeLedgerConfig = LEDGER_HEADS_CONFIG[activeItem]
@@ -285,6 +289,7 @@ export default function App() {
         onSubmit={handleAddEntry}
         defaultBudgetHead={activeLedgerConfig ? activeItem : undefined}
         headBalances={headBalances}
+        ledgerByHead={ledgerByHead}
       />
 
       <AdvanceUploadModal
@@ -292,6 +297,43 @@ export default function App() {
         onClose={() => setAdvanceUploadOpen(false)}
         onSubmit={handleAddAdvance}
       />
+
+      {successMessage && (
+        <div
+          className="fixed inset-0 z-[60] bg-neutral-950/50 flex items-center justify-center p-4"
+          onClick={() => setSuccessMessage('')}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="submit-success-title"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-[380px] bg-white rounded-2xl border border-[#E3E0D8] p-6 shadow-[0px_24px_64px_0px_rgba(0,0,0,0.25)] flex flex-col gap-4"
+          >
+            <div className="flex items-center gap-3">
+              <div className="size-9 rounded-xl bg-[#DDF3E7] text-[#1E8E5A] flex items-center justify-center text-base font-bold shrink-0">
+                ✓
+              </div>
+              <h3
+                id="submit-success-title"
+                className="text-[#17211D] text-base font-bold"
+              >
+                Entry submitted
+              </h3>
+            </div>
+            <p className="text-sm text-[#6B746F]">{successMessage}</p>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setSuccessMessage('')}
+                className="px-5 py-2.5 bg-[#0F6B57] hover:bg-[#0c5948] rounded-xl text-white text-sm font-semibold transition-colors cursor-pointer"
+              >
+                Okay
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   )
 }

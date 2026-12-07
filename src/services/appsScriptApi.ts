@@ -58,6 +58,10 @@ function mapSheetRowToEntry(
   index: number,
 ): LedgerEntry {
   const billInvoice = String(row['Bill/Invoice'] ?? '').trim()
+  const signOperator = String(row['SIGN. OF BILL OPERARTOR'] ?? '').trim()
+  const signCoordinator = String(
+    row['SIGN OF DEPT. BUDGET CO-ORDI.'] ?? '',
+  ).trim()
   const hodVal = String(row['SIGN OF HOD'] ?? '').trim()
   const principalVal = String(row['SIGN OF PRINCIPAL'] ?? '').trim()
 
@@ -71,6 +75,10 @@ function mapSheetRowToEntry(
     amountPaise: parseAmountToPaise(row['TOTAL AMOUNT RS.']),
     hodSigned: Boolean(hodVal),
     principalSigned: Boolean(principalVal),
+    signOperator: signOperator || undefined,
+    signCoordinator: signCoordinator || undefined,
+    signHod: hodVal || undefined,
+    signPrincipal: principalVal || undefined,
     attachmentUrl: billInvoice || undefined,
   }
 }
